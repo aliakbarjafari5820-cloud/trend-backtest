@@ -1,0 +1,151 @@
+"""ایچیموکو «بازگشت به کراس» — استراتژی علی‌اکبر، تایم ۵ دقیقه.
+
+قوانین (همون‌طور که گفته شد، بدون بهینه‌سازی):
+- تنکان(9) و کیجون(26) کراس می‌کنن.
+  * کراس جابجایی: خط‌ها در یک کندل از هم رد می‌شن → سطح = نقطهٔ برخورد دو خط.
+  * کراس برابری: خط‌ها چند کندل روی هم (برابر) می‌مونن و بعد جدا می‌شن → سطح = حد وسط همون محدودهٔ برابری.
+- شرط روند: لحظهٔ کراس (کندل بسته‌شدهٔ کراس) کندل زیر هر دو خط و زیر سطح کراس باشه (برای سل)؛ برای بای برعکس.
+- ورود: قیمت برمی‌گرده و سطح کراس رو لمس می‌کنه → سفارش لیمیت روی همون سطح پر می‌شه (تا کراس بعدی معتبره).
+- حد ضرر: دقیقاً پشت آخرین «فلت» معتبر (کیجون یا سنکو B) که اون‌طرف ورود باشه + یه بافر خیلی کوچیک.
+  نسخه‌ها: KJ = فقط فلت کیجون، SB = فقط فلت سنکو B، NEAR = نزدیک‌ترِ این دو، FAR = دورترِ این دو.
+- حد سود: دو برابر حد ضرر (۲R).
+- هم لانگ هم شورت، یک پوزیشن در لحظه.
+هیچ دادهٔ آینده‌ای استفاده نمی‌شه: همه‌چیز روی کندل بسته‌شده حساب می‌شه و سفارش از کندل بعد فعال می‌شه.
+"""
+import numpy as np, pandas as pd
+
+MAKER, TAKER, SLIP, FUND8H = 0.0002, 0.0005, 0.0002, 0.0001
+FLAT_MIN = 5          # حداقل تعداد کندلی که خط باید صاف بمونه تا «فلت» حساب بشه
+FLAT_LOOKBACK = 300   # فلت‌ها تا ۳۰۰ کندل قبل (۲۵ ساعت روی ۵ دقیقه) بررسی می‌شن
+BUF_ATR = 0.05        # بافر پشت فلت = ۰.۰۵ ATR
+
+
+def mid(h, l, n):
+    return ((pd.Series(h).rolling(n).max() + pd.Series(l).rolling(n).min()) / 2).values
+
+
+def atr(h, l, c, n=14):
+    pc = np.r_[np.nan, c[:-1]]
+    tr = np.nanmax(np.c_[h - l, np.abs(h - pc), np.abs(l - pc)], axis=1)
+    return pd.Series(tr).ewm(alpha=1 / n, adjust=False).mean().values
+
+
+def indicators(df):
+    h, l, c = (df[x].values.astype(float) for x in "hlc")
+    T, K = mid(h, l, 9), mid(h, l, 26)
+    SB = mid(h, l, 52)     # سنکو B: مقدار حساب‌شده تا همین کندل (روی چارت ۲۶ کندل جلوتر رسم می‌شه، ولی همین الان دیده می‌شه)
+    return T, K, SB, atr(h, l, c)
+
+
+def flats_upto(x, i, lookback=FLAT_LOOKBACK, m=FLAT_MIN):
+    """فلت‌های سری x که تا کندل i (شامل) تموم یا ادامه دارن: لیست (مقدار، کندل آخر) از جدید به قدیم."""
+    j0 = max(0, i - lookback); out = []; j = i
+    while j >= j0:
+        v = x[j]
+        if np.isnan(v): break
+        k = j
+        while k - 1 >= j0 and x[k - 1] == v: k -= 1
+        if j - k + 1 >= m: out.append((v, j))
+        j = k - 1
+    return out
+
+
+def find_stop(x, i, entry, d):
+    """آخرین (جدیدترین) فلت که اون‌طرف ورود باشه: برای سل بالای ورود، برای بای پایین ورود."""
+    for v, _ in flats_upto(x, i):
+        if (d == -1 and v > entry) or (d == 1 and v < entry): return v
+    return np.nan
+
+
+def signals(df):
+    """کراس‌ها روی کندل بسته‌شده: لیست (کندل کراس i، جهت d، سطح ورود)."""
+    T, K, SB, A = indicators(df)
+    c = df["c"].values.astype(float)
+    n = len(c); out = []
+    last_sign = 0; eq_start = -1
+    for i in range(1, n):
+        if np.isnan(T[i]) or np.isnan(K[i]): continue
+        diff = T[i] - K[i]
+        s = 0 if diff == 0 else (1 if diff > 0 else -1)
+        if s == 0:
+            if eq_start < 0: eq_start = i
+            continue
+        if last_sign != 0 and s != last_sign:
+            if eq_start >= 0:                      # کراس برابری: حد وسط محدودهٔ برابری
+                kind = "eq"; level = float(np.mean(K[eq_start:i]))
+            else:                                  # کراس جابجایی: نقطهٔ برخورد دو خط بین کندل i-1 و i
+                kind = "x"; d0 = T[i - 1] - K[i - 1]; d1 = diff
+                f = d0 / (d0 - d1); level = K[i - 1] + f * (K[i] - K[i - 1])
+            d = s                                   # s=+1 → تنکان بالای کیجون رفت → بای؛ s=-1 → سل
+            ok = (c[i] < min(T[i], K[i]) and c[i] < level) if d == -1 else (c[i] > max(T[i], K[i]) and c[i] > level)
+            out.append((i, d, level, kind, ok))
+        last_sign = s; eq_start = -1
+    return out, (T, K, SB, A)
+
+
+def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None):
+    """max_dist_atr: اگه داده بشه، فقط کراس‌هایی که لحظهٔ کراس، قیمت (کلوز) حداکثر این‌قدر ATR از سطح کراس فاصله داره."""
+    o, h, l, c, t = (df[x].values.astype(float) for x in "ohlct")
+    sig, (T, K, SB, A) = signals(df)
+    n = len(c); rows = []
+    pos_until = -1
+    for si, (i, d, lvl, kind, ok) in enumerate(sig):
+        if not ok or i <= pos_until or np.isnan(A[i]): continue
+        if max_dist_atr is not None and abs(c[i] - lvl) > max_dist_atr * A[i]: continue
+        nxt = sig[si + 1][0] if si + 1 < len(sig) else n     # سفارش تا کراس بعدی معتبره
+        # حد ضرر با اطلاعات تا کندل کراس
+        kj, sb = find_stop(K, i, lvl, d), find_stop(SB, i, lvl, d)
+        cand = {"KJ": kj, "SB": sb}
+        if stop_mode in cand: fl = cand[stop_mode]
+        else:
+            vals = [v for v in (kj, sb) if not np.isnan(v)]
+            if not vals: continue
+            dist = [abs(v - lvl) for v in vals]
+            fl = vals[int(np.argmin(dist))] if stop_mode == "NEAR" else vals[int(np.argmax(dist))]
+        if np.isnan(fl): continue
+        sl = fl - d * BUF_ATR * A[i]
+        risk = abs(lvl - sl)
+        if risk <= 0 or risk / lvl < min_stop: continue
+        tp = lvl + d * rr * risk
+        # پر شدن سفارش لیمیت از کندل بعد
+        k = -1; e = lvl
+        for j in range(i + 1, min(nxt + 1, n)):
+            if d == -1 and h[j] >= lvl: k = j; e = max(lvl, o[j]); break
+            if d == 1 and l[j] <= lvl: k = j; e = min(lvl, o[j]); break
+        if k < 0: continue
+        # مدیریت: روی کندل ورود فقط حد ضرر چک می‌شه (محافظه‌کارانه)، بعد اگه هر دو خوردن → حد ضرر
+        xi = -1; xp = 0.0; win = 0
+        for j in range(k, n):
+            if j > k and ((d == 1 and o[j] <= sl) or (d == -1 and o[j] >= sl)): xi, xp = j, o[j]; break
+            if (d == 1 and l[j] <= sl) or (d == -1 and h[j] >= sl): xi, xp = j, sl; break
+            if j > k and ((d == 1 and h[j] >= tp) or (d == -1 and l[j] <= tp)): xi, xp, win = j, tp, 1; break
+        if xi < 0: break
+        rows.append((t[i], t[k], t[xi], d, kind, e, sl, tp, xp, win))
+        pos_until = xi
+    R = pd.DataFrame(rows, columns=["sig_t", "entry_t", "exit_t", "side", "cross", "entry", "sl", "tp", "exit", "win"])
+    if not len(R): return R
+    R["risk"] = (R.entry - R.sl).abs(); R["stop_pct"] = R.risk / R.entry
+    hours = (R.exit_t - R.entry_t) / 3.6e6
+    exit_cost = np.where(R.win == 1, MAKER, TAKER + SLIP)
+    R["R_gross"] = (R.exit - R.entry) * R.side / R.risk
+    R["cost_R"] = (MAKER + exit_cost + FUND8H * hours / 8) / R.stop_pct
+    R["R_net"] = R.R_gross - R.cost_R
+    R["hours"] = hours
+    return R
+
+
+def random_baseline(df, R, seed=0):
+    """همون تعداد معامله، همون فاصلهٔ حد ضرر و ۲R، ولی ورود در زمان و جهت تصادفی (ورود مارکت)."""
+    rng = np.random.default_rng(seed)
+    o, h, l, t = (df[x].values.astype(float) for x in "ohlt")
+    n = len(o); out = []
+    for sp in R.stop_pct.values:
+        k = int(rng.integers(100, n - 2)); d = 1 if rng.random() < .5 else -1
+        e = o[k]; risk = e * sp; sl = e - d * risk; tp = e + d * 2 * risk; r = None
+        for j in range(k, n):
+            if (d == 1 and l[j] <= sl) or (d == -1 and h[j] >= sl): r = -1.0; break
+            if (d == 1 and h[j] >= tp) or (d == -1 and l[j] <= tp): r = 2.0; break
+        if r is None: continue
+        cost = (TAKER + SLIP + (MAKER if r > 0 else TAKER + SLIP)) / sp
+        out.append(r - cost)
+    return np.array(out)

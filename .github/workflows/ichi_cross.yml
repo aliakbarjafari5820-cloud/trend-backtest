@@ -1,0 +1,46 @@
+name: ichi_cross
+on:
+  workflow_dispatch: {}
+  push:
+    paths: ["scalp/ichi_cross.py", "scalp/run_ichi_cross.py", "scalp/ichi_cross_aggregate.py", ".github/workflows/ichi_cross.yml"]
+permissions:
+  contents: write
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy requests
+      - run: cd scalp && python test_ichi_cross.py
+  coin:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: { sym: [BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy requests
+      - run: cd scalp && python run_ichi_cross.py ${{ matrix.sym }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "ic-${{ matrix.sym }}", path: scalp/out/ }
+  aggregate:
+    needs: coin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy
+      - uses: actions/download-artifact@v4
+        with: { pattern: "ic-*", path: scalp/all }
+      - run: cd scalp && python ichi_cross_aggregate.py
+      - run: |
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          rm -rf ichicross_results && cp -r scalp/results_ichicross ichicross_results
+          git add ichicross_results && git commit -m "Ichimoku return-to-cross results" && git pull --rebase && git push
