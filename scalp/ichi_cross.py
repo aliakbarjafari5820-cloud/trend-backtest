@@ -139,7 +139,9 @@ def signals(df):
     return out, (T, K, SB, A)
 
 
-def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, _cache={}):
+def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, pos="close", be=False, _cache={}):
+    """pos: موقعیت سطح کراس نسبت به کندل کراس — close: فقط کلوز اون‌طرف، body: کل بدنه، candle: کل کندل با سایه.
+    be: وقتی قیمت به ۵۰٪ تارگت رسید، حد ضرر میاد روی نقطهٔ ورود (ریسک‌فری)."""
     """max_dist_atr: اگه داده بشه، فقط کراس‌هایی که لحظهٔ کراس، قیمت (کلوز) حداکثر این‌قدر ATR از سطح کراس فاصله داره."""
     o, h, l, c, t = (df[x].values.astype(float) for x in "ohlct")
     sig, (T, K, SB, A) = signals(df)
@@ -150,6 +152,8 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
     TR3, (SH, SLw) = _cache[key]
     for si, (i, d, lvl, kind, ok) in enumerate(sig):
         if not ok or i <= pos_until or np.isnan(A[i]): continue
+        if pos == "body" and not (max(o[i], c[i]) < lvl if d == -1 else min(o[i], c[i]) > lvl): continue
+        if pos == "candle" and not (h[i] < lvl if d == -1 else l[i] > lvl): continue
         if max_dist_atr is not None and abs(c[i] - lvl) > max_dist_atr * A[i]: continue
         nxt = sig[si + 1][0] if si + 1 < len(sig) else n     # سفارش تا کراس بعدی معتبره
         # حد ضرر با اطلاعات تا کندل کراس
@@ -178,17 +182,18 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
             if d == 1 and l[j] <= lvl: k = j; e = min(lvl, o[j]); break
         if k < 0: continue
         # مدیریت: روی کندل ورود فقط حد ضرر چک می‌شه (محافظه‌کارانه)، بعد اگه هر دو خوردن → حد ضرر
-        xi = -1; xp = 0.0; win = 0
+        xi = -1; xp = 0.0; win = 0; csl = sl; half = e + d * 0.5 * abs(tp - e)
         for j in range(k, n):
-            if j > k and ((d == 1 and o[j] <= sl) or (d == -1 and o[j] >= sl)): xi, xp = j, o[j]; break
-            if (d == 1 and l[j] <= sl) or (d == -1 and h[j] >= sl): xi, xp = j, sl; break
+            if j > k and ((d == 1 and o[j] <= csl) or (d == -1 and o[j] >= csl)): xi, xp = j, o[j]; break
+            if (d == 1 and l[j] <= csl) or (d == -1 and h[j] >= csl): xi, xp = j, csl; break
             if j > k and ((d == 1 and h[j] >= tp) or (d == -1 and l[j] <= tp)): xi, xp, win = j, tp, 1; break
+            if be and j > k and ((d == 1 and h[j] >= half) or (d == -1 and l[j] <= half)): csl = e   # از کندل بعد ریسک‌فری
         if xi < 0: break
         rows.append((t[i], t[k], t[xi], d, kind, e, sl, tp, xp, win))
         pos_until = xi
     R = pd.DataFrame(rows, columns=["sig_t", "entry_t", "exit_t", "side", "cross", "entry", "sl", "tp", "exit", "win"])
     if not len(R): return R
-    R["risk"] = (R.entry - R.sl).abs(); R["stop_pct"] = R.risk / R.entry
+    R["risk"] = (R.entry - R.sl).abs()   # sl اینجا همون حد ضرر اولیه‌ست; R["stop_pct"] = R.risk / R.entry
     hours = (R.exit_t - R.entry_t) / 3.6e6
     exit_cost = np.where(R.win == 1, MAKER, TAKER + SLIP)
     R["R_gross"] = (R.exit - R.entry) * R.side / R.risk

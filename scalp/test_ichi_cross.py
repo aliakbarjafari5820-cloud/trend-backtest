@@ -12,7 +12,7 @@ T_full = mtf_trend(df); T_pre = mtf_trend(df.iloc[:4000])
 assert (T_full[:, :4000] == T_pre).all(), "mtf trend lookahead"
 for sm in ("KJ", "SB", "NEAR", "FAR", "PA", "SW"):
   for t3 in (False, True):
-    F = backtest(df, sm, trend3=t3); P = backtest(df.iloc[:4000].reset_index(drop=True).copy(), sm, trend3=t3)
+    F = backtest(df, sm, trend3=t3, pos="body", be=True); P = backtest(df.iloc[:4000].reset_index(drop=True).copy(), sm, trend3=t3, pos="body", be=True)
     cut = 3999 * 300_000.0
     a = F[F.exit_t < cut].reset_index(drop=True); b = P[P.exit_t < cut].reset_index(drop=True)
     assert len(a) == len(b) and np.allclose(a.R_net, b.R_net), sm

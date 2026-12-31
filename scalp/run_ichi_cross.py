@@ -24,17 +24,18 @@ df = df.drop_duplicates("t").sort_values("t").reset_index(drop=True)
 print(SYM, len(df), "candles")
 # نسخه‌ها (از قبل تعیین‌شده، بهینه نشده):
 VARIANTS = {}
-for sm in ("KJ", "SB", "NEAR", "FAR", "PA", "SW"):
-    VARIANTS[sm] = dict(stop_mode=sm)                                   # قانون اصلی
-    VARIANTS[sm + "_D1"] = dict(stop_mode=sm, max_dist_atr=1.0)         # + قیمت نزدیک کراس (≤ ۱ ATR)
-    VARIANTS[sm + "_T3"] = dict(stop_mode=sm, trend3=True)              # + روند پرایس‌اکشنی هم‌جهت در ۵م/۱۵م/۱س
-    VARIANTS[sm + "_T3_D1"] = dict(stop_mode=sm, trend3=True, max_dist_atr=1.0)
+# دور ۴: قانون جدید کراس (سطح کراس باید بالای بدنه/کل کندل باشه برای سل، زیرش برای بای) × نوع استاپ × ریسک‌فری × روند ۳ تایم
+for sm in ("KJ", "SB", "FAR", "PA", "SW"):
+    for ps, pn in (("body", "B"), ("candle", "C")):
+        for be in (False, True):
+            for t3 in (False, True):
+                VARIANTS[f"{sm}_{pn}" + ("_BE" if be else "") + ("_T3" if t3 else "")] = dict(stop_mode=sm, pos=ps, be=be, trend3=t3)
 out = []
 for name, kw in VARIANTS.items():
     R = backtest(df, **kw)
     if len(R): R["variant"], R["symbol"] = name, SYM; out.append(R)
     print(f"  {name}: {len(R)} trades, win {R.win.mean() if len(R) else 0:.2%}, net {R.R_net.mean() if len(R) else 0:+.3f}R", flush=True)
-    if name == "NEAR":
+    if name == "SB_B":
         b = random_baseline(df, R)
         os.makedirs("out", exist_ok=True)
         pd.DataFrame({"R_net": b, "variant": "RANDOM", "symbol": SYM}).to_csv(f"out/rand_{SYM}.csv", index=False)
