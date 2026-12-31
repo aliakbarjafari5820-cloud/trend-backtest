@@ -193,7 +193,7 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
         pos_until = xi
     R = pd.DataFrame(rows, columns=["sig_t", "entry_t", "exit_t", "side", "cross", "entry", "sl", "tp", "exit", "win"])
     if not len(R): return R
-    R["risk"] = (R.entry - R.sl).abs()   # sl اینجا همون حد ضرر اولیه‌ست; R["stop_pct"] = R.risk / R.entry
+    R["risk"] = (R.entry - R.sl).abs(); R["stop_pct"] = R.risk / R.entry   # sl = حد ضرر اولیه
     hours = (R.exit_t - R.entry_t) / 3.6e6
     exit_cost = np.where(R.win == 1, MAKER, TAKER + SLIP)
     R["R_gross"] = (R.exit - R.entry) * R.side / R.risk
