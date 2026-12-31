@@ -57,6 +57,62 @@ def find_stop(x, i, entry, d):
     return np.nan
 
 
+def swings(h, l, k=2):
+    """سقف/کف فرکتال (k کندل هر طرف). تأیید k کندل بعد → (اندیس تأیید، اندیس سوئینگ، قیمت)."""
+    n = len(h); SH = []; SL = []
+    for j in range(k, n - k):
+        if h[j] > h[j - k:j].max() and h[j] >= h[j + 1:j + k + 1].max(): SH.append((j + k, j, h[j]))
+        if l[j] < l[j - k:j].min() and l[j] <= l[j + 1:j + k + 1].min(): SL.append((j + k, j, l[j]))
+    return SH, SL
+
+
+def pa_trend(df, k=2):
+    """روند پرایس‌اکشنی برای هر کندل (با اطلاعات تا همون کندل): +1 سقف و کف بالاتر، -1 سقف و کف پایین‌تر، 0 نامشخص."""
+    h, l = df["h"].values.astype(float), df["l"].values.astype(float)
+    SH, SL = swings(h, l, k); n = len(h); tr = np.zeros(n)
+    ev = sorted([(c_, 0, p) for c_, _, p in SH] + [(c_, 1, p) for c_, _, p in SL])
+    hs, ls = [], []; cur = 0; e = 0
+    for i in range(n):
+        while e < len(ev) and ev[e][0] <= i:
+            (hs if ev[e][1] == 0 else ls).append(ev[e][2]); e += 1
+            if len(hs) >= 2 and len(ls) >= 2:
+                cur = 1 if hs[-1] > hs[-2] and ls[-1] > ls[-2] else (-1 if hs[-1] < hs[-2] and ls[-1] < ls[-2] else 0)
+        tr[i] = cur
+    return tr
+
+
+def resample(df5, minutes):
+    ms = minutes * 60_000
+    g = df5.groupby((df5.t // ms).astype(np.int64))
+    return pd.DataFrame(dict(t=g.t.first(), o=g.o.first(), h=g.h.max(), l=g.l.min(), c=g.c.last())).reset_index(drop=True), ms
+
+
+def mtf_trend(df5):
+    """روند پرایس‌اکشنی ۵م، ۱۵م و ۱ساعته روی هر کندل ۵ دقیقه (فقط کندل‌های بسته‌شدهٔ تایم بالا)."""
+    out = [pa_trend(df5)]
+    t5_close = df5.t.values + 300_000
+    for m in (15, 60):
+        d, ms = resample(df5, m); tr = pa_trend(d)
+        close_t = d.t.values // ms * ms + ms
+        idx = np.searchsorted(close_t, t5_close, side="right") - 1
+        out.append(np.where(idx >= 0, tr[np.clip(idx, 0, None)], 0))
+    return np.vstack(out)
+
+
+def sr_level(h, l, SH, SL, i, entry, d, A, lookback=FLAT_LOOKBACK, touches=2, tol=0.25):
+    """سطح حمایت/مقاومت معتبر پرایس‌اکشنی: حداقل ۲ سوئینگ (تأییدشده تا کندل i) در فاصلهٔ tol×ATR از هم.
+    برای سل نزدیک‌ترین مقاومت معتبر بالای ورود، برای بای نزدیک‌ترین حمایت معتبر پایین ورود."""
+    pts = [p for c_, j, p in (SH if d == -1 else SL) if c_ <= i and j >= i - lookback]
+    pts = [p for p in pts if (p > entry if d == -1 else p < entry)]
+    best = np.nan
+    for p in pts:
+        cnt = sum(1 for q in pts if abs(q - p) <= tol * A)
+        if cnt >= touches:
+            lvl = max(q for q in pts if abs(q - p) <= tol * A) if d == -1 else min(q for q in pts if abs(q - p) <= tol * A)
+            if np.isnan(best) or abs(lvl - entry) < abs(best - entry): best = lvl
+    return best
+
+
 def signals(df):
     """کراس‌ها روی کندل بسته‌شده: لیست (کندل کراس i، جهت d، سطح ورود)."""
     T, K, SB, A = indicators(df)
@@ -83,19 +139,24 @@ def signals(df):
     return out, (T, K, SB, A)
 
 
-def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None):
+def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, _cache={}):
     """max_dist_atr: اگه داده بشه، فقط کراس‌هایی که لحظهٔ کراس، قیمت (کلوز) حداکثر این‌قدر ATR از سطح کراس فاصله داره."""
     o, h, l, c, t = (df[x].values.astype(float) for x in "ohlct")
     sig, (T, K, SB, A) = signals(df)
     n = len(c); rows = []
     pos_until = -1
+    key = (len(df), float(t[0]), float(t[-1]), float(c.sum()))
+    if key not in _cache: _cache.clear(); _cache[key] = (mtf_trend(df), swings(h, l))
+    TR3, (SH, SLw) = _cache[key]
     for si, (i, d, lvl, kind, ok) in enumerate(sig):
         if not ok or i <= pos_until or np.isnan(A[i]): continue
         if max_dist_atr is not None and abs(c[i] - lvl) > max_dist_atr * A[i]: continue
         nxt = sig[si + 1][0] if si + 1 < len(sig) else n     # سفارش تا کراس بعدی معتبره
         # حد ضرر با اطلاعات تا کندل کراس
         kj, sb = find_stop(K, i, lvl, d), find_stop(SB, i, lvl, d)
+        if trend3 and not (TR3[:, i] == d).all(): continue
         cand = {"KJ": kj, "SB": sb}
+        if stop_mode == "PA": cand["PA"] = sr_level(h, l, SH, SLw, i, lvl, d, A[i])
         if stop_mode in cand: fl = cand[stop_mode]
         else:
             vals = [v for v in (kj, sb) if not np.isnan(v)]

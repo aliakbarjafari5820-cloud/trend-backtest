@@ -7,8 +7,12 @@ o = np.r_[c[0], c[:-1]]; h = np.maximum(o, c) * (1 + rng.uniform(0, .002, n)); l
 df = pd.DataFrame(dict(t=np.arange(n) * 300_000.0, o=o, h=np.round(h, 2), l=np.round(l, 2), c=c, v=1.0))
 s_full, _ = signals(df); s_pre, _ = signals(df.iloc[:4000])
 assert [x for x in s_full if x[0] < 4000] == s_pre, "signals differ on prefix"
-for sm in ("KJ", "SB", "NEAR", "FAR"):
-    F = backtest(df, sm); P = backtest(df.iloc[:4000].reset_index(drop=True), sm)
+from ichi_cross import mtf_trend
+T_full = mtf_trend(df); T_pre = mtf_trend(df.iloc[:4000])
+assert (T_full[:, :4000] == T_pre).all(), "mtf trend lookahead"
+for sm in ("KJ", "SB", "NEAR", "FAR", "PA"):
+  for t3 in (False, True):
+    F = backtest(df, sm, trend3=t3); P = backtest(df.iloc[:4000].reset_index(drop=True).copy(), sm, trend3=t3)
     cut = 3999 * 300_000.0
     a = F[F.exit_t < cut].reset_index(drop=True); b = P[P.exit_t < cut].reset_index(drop=True)
     assert len(a) == len(b) and np.allclose(a.R_net, b.R_net), sm
