@@ -157,6 +157,9 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
         if trend3 and not (TR3[:, i] == d).all(): continue
         cand = {"KJ": kj, "SB": sb}
         if stop_mode == "PA": cand["PA"] = sr_level(h, l, SH, SLw, i, lvl, d, A[i])
+        if stop_mode == "SW":   # آخرین سقف (برای سل) یا کف (برای بای) تأییدشده که اون‌طرف ورود باشه
+            pts = [(j, p) for c_, j, p in (SH if d == -1 else SLw) if c_ <= i and (p > lvl if d == -1 else p < lvl)]
+            cand["SW"] = max(pts)[1] if pts else np.nan
         if stop_mode in cand: fl = cand[stop_mode]
         else:
             vals = [v for v in (kj, sb) if not np.isnan(v)]

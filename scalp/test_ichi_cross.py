@@ -10,7 +10,7 @@ assert [x for x in s_full if x[0] < 4000] == s_pre, "signals differ on prefix"
 from ichi_cross import mtf_trend
 T_full = mtf_trend(df); T_pre = mtf_trend(df.iloc[:4000])
 assert (T_full[:, :4000] == T_pre).all(), "mtf trend lookahead"
-for sm in ("KJ", "SB", "NEAR", "FAR", "PA"):
+for sm in ("KJ", "SB", "NEAR", "FAR", "PA", "SW"):
   for t3 in (False, True):
     F = backtest(df, sm, trend3=t3); P = backtest(df.iloc[:4000].reset_index(drop=True).copy(), sm, trend3=t3)
     cut = 3999 * 300_000.0

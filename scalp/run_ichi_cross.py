@@ -24,7 +24,7 @@ df = df.drop_duplicates("t").sort_values("t").reset_index(drop=True)
 print(SYM, len(df), "candles")
 # نسخه‌ها (از قبل تعیین‌شده، بهینه نشده):
 VARIANTS = {}
-for sm in ("KJ", "SB", "NEAR", "FAR", "PA"):
+for sm in ("KJ", "SB", "NEAR", "FAR", "PA", "SW"):
     VARIANTS[sm] = dict(stop_mode=sm)                                   # قانون اصلی
     VARIANTS[sm + "_D1"] = dict(stop_mode=sm, max_dist_atr=1.0)         # + قیمت نزدیک کراس (≤ ۱ ATR)
     VARIANTS[sm + "_T3"] = dict(stop_mode=sm, trend3=True)              # + روند پرایس‌اکشنی هم‌جهت در ۵م/۱۵م/۱س
