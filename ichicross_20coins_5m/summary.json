@@ -1,0 +1,289 @@
+{
+ "random_baseline": {
+  "n": 5362,
+  "avgR_net": -0.165
+ },
+ "5m_SW_C_cp4h_3R_S5": {
+  "all": {
+   "n": 5399,
+   "win": 0.269,
+   "avgR_gross": 0.075,
+   "avgR_net": -0.027,
+   "sumR_net": -148.3,
+   "PF": 0.97,
+   "med_stop_pct": 0.772,
+   "cost_R": 0.103
+  },
+  "by_period": {
+   "dev": {
+    "n": 3553,
+    "win": 0.248,
+    "avgR_gross": -0.008,
+    "avgR_net": -0.111,
+    "sumR_net": -394.1,
+    "PF": 0.87,
+    "med_stop_pct": 0.785,
+    "cost_R": 0.103
+   },
+   "val": {
+    "n": 916,
+    "win": 0.33,
+    "avgR_gross": 0.319,
+    "avgR_net": 0.216,
+    "sumR_net": 198.0,
+    "PF": 1.29,
+    "med_stop_pct": 0.737,
+    "cost_R": 0.103
+   },
+   "test": {
+    "n": 930,
+    "win": 0.288,
+    "avgR_gross": 0.153,
+    "avgR_net": 0.051,
+    "sumR_net": 47.8,
+    "PF": 1.06,
+    "med_stop_pct": 0.772,
+    "cost_R": 0.102
+   }
+  },
+  "by_symbol": {
+   "AAVEUSDT": {
+    "n": 274,
+    "win": 0.23,
+    "avgR_gross": -0.08,
+    "avgR_net": -0.182,
+    "sumR_net": -49.8,
+    "PF": 0.79,
+    "med_stop_pct": 0.805,
+    "cost_R": 0.101
+   },
+   "ADAUSDT": {
+    "n": 298,
+    "win": 0.282,
+    "avgR_gross": 0.128,
+    "avgR_net": 0.025,
+    "sumR_net": 7.6,
+    "PF": 1.03,
+    "med_stop_pct": 0.759,
+    "cost_R": 0.102
+   },
+   "APTUSDT": {
+    "n": 331,
+    "win": 0.281,
+    "avgR_gross": 0.124,
+    "avgR_net": 0.023,
+    "sumR_net": 7.5,
+    "PF": 1.03,
+    "med_stop_pct": 0.788,
+    "cost_R": 0.101
+   },
+   "ARBUSDT": {
+    "n": 331,
+    "win": 0.266,
+    "avgR_gross": 0.063,
+    "avgR_net": -0.034,
+    "sumR_net": -11.2,
+    "PF": 0.96,
+    "med_stop_pct": 0.822,
+    "cost_R": 0.097
+   },
+   "ATOMUSDT": {
+    "n": 253,
+    "win": 0.285,
+    "avgR_gross": 0.139,
+    "avgR_net": 0.029,
+    "sumR_net": 7.3,
+    "PF": 1.04,
+    "med_stop_pct": 0.715,
+    "cost_R": 0.11
+   },
+   "AVAXUSDT": {
+    "n": 280,
+    "win": 0.236,
+    "avgR_gross": -0.057,
+    "avgR_net": -0.167,
+    "sumR_net": -46.7,
+    "PF": 0.81,
+    "med_stop_pct": 0.747,
+    "cost_R": 0.11
+   },
+   "BCHUSDT": {
+    "n": 188,
+    "win": 0.25,
+    "avgR_gross": -0.0,
+    "avgR_net": -0.107,
+    "sumR_net": -20.2,
+    "PF": 0.87,
+    "med_stop_pct": 0.764,
+    "cost_R": 0.107
+   },
+   "DOGEUSDT": {
+    "n": 246,
+    "win": 0.305,
+    "avgR_gross": 0.22,
+    "avgR_net": 0.115,
+    "sumR_net": 28.3,
+    "PF": 1.15,
+    "med_stop_pct": 0.746,
+    "cost_R": 0.105
+   },
+   "DOTUSDT": {
+    "n": 286,
+    "win": 0.269,
+    "avgR_gross": 0.077,
+    "avgR_net": -0.032,
+    "sumR_net": -9.1,
+    "PF": 0.96,
+    "med_stop_pct": 0.745,
+    "cost_R": 0.109
+   },
+   "ETCUSDT": {
+    "n": 227,
+    "win": 0.242,
+    "avgR_gross": -0.031,
+    "avgR_net": -0.142,
+    "sumR_net": -32.3,
+    "PF": 0.83,
+    "med_stop_pct": 0.698,
+    "cost_R": 0.111
+   },
+   "FILUSDT": {
+    "n": 292,
+    "win": 0.291,
+    "avgR_gross": 0.164,
+    "avgR_net": 0.065,
+    "sumR_net": 19.1,
+    "PF": 1.08,
+    "med_stop_pct": 0.798,
+    "cost_R": 0.099
+   },
+   "INJUSDT": {
+    "n": 401,
+    "win": 0.237,
+    "avgR_gross": -0.052,
+    "avgR_net": -0.15,
+    "sumR_net": -60.1,
+    "PF": 0.82,
+    "med_stop_pct": 0.837,
+    "cost_R": 0.097
+   },
+   "LINKUSDT": {
+    "n": 249,
+    "win": 0.309,
+    "avgR_gross": 0.237,
+    "avgR_net": 0.133,
+    "sumR_net": 33.0,
+    "PF": 1.17,
+    "med_stop_pct": 0.741,
+    "cost_R": 0.104
+   },
+   "LTCUSDT": {
+    "n": 210,
+    "win": 0.271,
+    "avgR_gross": 0.086,
+    "avgR_net": -0.02,
+    "sumR_net": -4.1,
+    "PF": 0.98,
+    "med_stop_pct": 0.743,
+    "cost_R": 0.105
+   },
+   "NEARUSDT": {
+    "n": 332,
+    "win": 0.295,
+    "avgR_gross": 0.181,
+    "avgR_net": 0.089,
+    "sumR_net": 29.5,
+    "PF": 1.11,
+    "med_stop_pct": 0.844,
+    "cost_R": 0.092
+   },
+   "OPUSDT": {
+    "n": 345,
+    "win": 0.287,
+    "avgR_gross": 0.148,
+    "avgR_net": 0.051,
+    "sumR_net": 17.6,
+    "PF": 1.06,
+    "med_stop_pct": 0.812,
+    "cost_R": 0.097
+   },
+   "SUIUSDT": {
+    "n": 320,
+    "win": 0.259,
+    "avgR_gross": 0.038,
+    "avgR_net": -0.065,
+    "sumR_net": -20.8,
+    "PF": 0.92,
+    "med_stop_pct": 0.774,
+    "cost_R": 0.103
+   },
+   "TONUSDT": {
+    "n": 167,
+    "win": 0.234,
+    "avgR_gross": -0.066,
+    "avgR_net": -0.175,
+    "sumR_net": -29.3,
+    "PF": 0.8,
+    "med_stop_pct": 0.691,
+    "cost_R": 0.109
+   },
+   "TRXUSDT": {
+    "n": 30,
+    "win": 0.3,
+    "avgR_gross": 0.2,
+    "avgR_net": 0.064,
+    "sumR_net": 1.9,
+    "PF": 1.08,
+    "med_stop_pct": 0.597,
+    "cost_R": 0.136
+   },
+   "UNIUSDT": {
+    "n": 339,
+    "win": 0.263,
+    "avgR_gross": 0.05,
+    "avgR_net": -0.049,
+    "sumR_net": -16.7,
+    "PF": 0.94,
+    "med_stop_pct": 0.78,
+    "cost_R": 0.099
+   }
+  },
+  "by_cross": {
+   "eq": {
+    "n": 1527,
+    "win": 0.259,
+    "avgR_gross": 0.037,
+    "avgR_net": -0.064,
+    "sumR_net": -97.9,
+    "PF": 0.92,
+    "med_stop_pct": 0.784,
+    "cost_R": 0.101
+   },
+   "x": {
+    "n": 3872,
+    "win": 0.272,
+    "avgR_gross": 0.09,
+    "avgR_net": -0.013,
+    "sumR_net": -50.4,
+    "PF": 0.98,
+    "med_stop_pct": 0.766,
+    "cost_R": 0.103
+   }
+  },
+  "stop_lt_0_3pct": {},
+  "stop_ge_0_3pct": {
+   "n": 5399,
+   "win": 0.269,
+   "avgR_gross": 0.075,
+   "avgR_net": -0.027,
+   "sumR_net": -148.3,
+   "PF": 0.97,
+   "med_stop_pct": 0.772,
+   "cost_R": 0.103
+  },
+  "portfolio_1pct": {
+   "final": 956,
+   "maxDD_pct": 99.4
+  }
+ }
+}
