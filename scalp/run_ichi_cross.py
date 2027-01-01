@@ -36,6 +36,13 @@ if MODE == "improve":
         for en, ev in EXIT.items():
             for ms in (0.0, 0.003):
                 VARIANTS[f"SW_C_{hn}_{en}" + ("_S3" if ms else "")] = dict(stop_mode="SW", pos="candle", htf=hv, min_stop=ms, base=BASE, **ev)
+elif MODE == "improve2":
+    # دور ۲ بهبود: بهترین‌های دور ۱ روی dev (فیلتر ۴ساعته + ۳R + حذف استاپ کوچیک) → استاپ حداقل بزرگ‌تر و ترکیب دو فیلتر ۴ساعته
+    H = {"c4h": (("cloud", 240), None), "p4h": (("pa", 240), None), "cp4h": (("cloud", 240), ("pa", 240))}
+    for hn, (h1, h2) in H.items():
+        for rr in (2.0, 3.0):
+            for ms in (0.003, 0.005, 0.008):
+                VARIANTS[f"SW_C_{hn}_{int(rr)}R_S{int(ms*1000)}"] = dict(stop_mode="SW", pos="candle", htf=h1, htf2=h2, rr=rr, min_stop=ms, base=BASE)
 else:
   for sm in ("KJ", "SB", "FAR", "PA", "SW"):
     for ps, pn in (("body", "B"), ("candle", "C")):
@@ -47,7 +54,7 @@ for name, kw in VARIANTS.items():
     R = backtest(df, **kw)
     if len(R): R["variant"], R["symbol"] = f"{TF}_{name}", SYM; out.append(R)
     print(f"  {name}: {len(R)} trades, win {R.win.mean() if len(R) else 0:.2%}, net {R.R_net.mean() if len(R) else 0:+.3f}R", flush=True)
-    if name in ("SB_B", "SW_C_none_2R"):
+    if name in ("SB_B", "SW_C_none_2R", "SW_C_c4h_3R_S3"):
         b = random_baseline(df, R)
         os.makedirs("out", exist_ok=True)
         pd.DataFrame({"R_net": b, "variant": "RANDOM", "symbol": SYM}).to_csv(f"out/rand_{TF}_{SYM}.csv", index=False)

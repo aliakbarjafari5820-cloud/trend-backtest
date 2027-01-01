@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pandas numpy requests
-      - run: cd scalp && TF=${{ matrix.tf }} MODE=improve python run_ichi_cross.py ${{ matrix.sym }}
+      - run: cd scalp && TF=${{ matrix.tf }} MODE=improve2 python run_ichi_cross.py ${{ matrix.sym }}
       - uses: actions/upload-artifact@v4
         with: { name: "ic-${{ matrix.tf }}-${{ matrix.sym }}", path: scalp/out/ }
   aggregate:
@@ -42,5 +42,5 @@ jobs:
       - run: cd scalp && python ichi_cross_aggregate.py
       - run: |
           git config user.name "github-actions"; git config user.email "actions@github.com"
-          rm -rf ichicross_improve_5m && cp -r scalp/results_ichicross ichicross_improve_5m
-          git add ichicross_improve_5m && git commit -m "Ichimoku return-to-cross results" && git pull --rebase && git push
+          rm -rf ichicross_improve2_5m && cp -r scalp/results_ichicross ichicross_improve2_5m
+          git add ichicross_improve2_5m && git commit -m "Ichimoku return-to-cross results" && git pull --rebase && git push

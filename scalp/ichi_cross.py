@@ -165,7 +165,7 @@ def signals(df):
     return out, (T, K, SB, A)
 
 
-def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, pos="close", be=False, base=5, htf=None, exit_mode="tp", _cache={}):
+def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, pos="close", be=False, base=5, htf=None, exit_mode="tp", htf2=None, _cache={}):
     """pos: موقعیت سطح کراس نسبت به کندل کراس — close: فقط کلوز اون‌طرف، body: کل بدنه، candle: کل کندل با سایه.
     be: وقتی قیمت به ۵۰٪ تارگت رسید، حد ضرر میاد روی نقطهٔ ورود (ریسک‌فری)."""
     """max_dist_atr: اگه داده بشه، فقط کراس‌هایی که لحظهٔ کراس، قیمت (کلوز) حداکثر این‌قدر ATR از سطح کراس فاصله داره."""
@@ -180,6 +180,10 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
         hk = ("htf", htf) + key
         if hk not in _cache: _cache[hk] = cloud_trend(df, htf[1], base) if htf[0] == "cloud" else htf_pa(df, htf[1], base)
         HT = _cache[hk]
+    if htf2 is not None:
+        hk2 = ("htf", htf2) + key
+        if hk2 not in _cache: _cache[hk2] = cloud_trend(df, htf2[1], base) if htf2[0] == "cloud" else htf_pa(df, htf2[1], base)
+        HT2 = _cache[hk2]
     for si, (i, d, lvl, kind, ok) in enumerate(sig):
         if not ok or i <= pos_until or np.isnan(A[i]): continue
         if pos == "body" and not (max(o[i], c[i]) < lvl if d == -1 else min(o[i], c[i]) > lvl): continue
@@ -190,6 +194,7 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
         kj, sb = find_stop(K, i, lvl, d), find_stop(SB, i, lvl, d)
         if trend3 and not (TR3[:, i] == d).all(): continue
         if htf is not None and HT[i] != d: continue
+        if htf2 is not None and HT2[i] != d: continue
         cand = {"KJ": kj, "SB": sb}
         if stop_mode == "PA": cand["PA"] = sr_level(h, l, SH, SLw, i, lvl, d, A[i])
         if stop_mode == "SW":   # آخرین سقف (برای سل) یا کف (برای بای) تأییدشده که اون‌طرف ورود باشه
