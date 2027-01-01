@@ -3,7 +3,7 @@ import io, sys, os, zipfile, datetime, requests, numpy as np, pandas as pd
 from concurrent.futures import ThreadPoolExecutor
 from ichi_cross import backtest, random_baseline
 
-SYM = sys.argv[1]; N_MONTHS = 36
+SYM = sys.argv[1]; N_MONTHS = int(os.environ.get("N_MONTHS", "36"))
 TF = os.environ.get("TF", "5m"); BASE = {"5m": 5, "15m": 15, "1h": 60}[TF]
 URL = "https://data.binance.vision/data/futures/um/monthly/klines/{s}/%s/{s}-%s-{m}.zip" % (TF, TF)
 d = datetime.date.today().replace(day=1); months = []
@@ -20,13 +20,18 @@ def get(m):
         except Exception: pass
     return None
 with ThreadPoolExecutor(8) as ex: parts = [p for p in ex.map(get, sorted(months)) if p is not None]
+if not parts: print(SYM, "no data"); sys.exit(0)
 df = pd.concat(parts); df.columns = ["t", "o", "h", "l", "c", "v"]
 df = df.drop_duplicates("t").sort_values("t").reset_index(drop=True)
 print(SYM, TF, len(df), "candles")
+if len(df) < 288 * 120: print(SYM, "insufficient history"); sys.exit(0)
 # نسخه‌ها (از قبل تعیین‌شده، بهینه نشده):
 VARIANTS = {}
 MODE = os.environ.get("MODE", "grid")
-if MODE == "improve":
+if MODE == "oou":
+    # تست روی ارزهای دیده‌نشده: فقط نسخهٔ نهایی، بدون هیچ تغییری
+    VARIANTS["SW_C_cp4h_3R_S5"] = dict(stop_mode="SW", pos="candle", htf=("cloud", 240), htf2=("pa", 240), rr=3.0, min_stop=0.005, base=BASE)
+elif MODE == "improve":
     # دور بهبود ۵ دقیقه: پایه = استاپ پشت آخرین سقف/کف + کراس بالای/زیر کل کندل.
     # فرضیه‌ها از قبل تعیین شدن (از تست‌های قبلی): فیلتر روند تایم بالا، خروج بزرگ‌تر/متحرک، حذف استاپ‌های خیلی کوچیک.
     # انتخاب فقط روی ۶۰٪ اول داده (dev)؛ val و test بعداً فقط برای تأیید نگاه می‌شن.
@@ -54,7 +59,7 @@ for name, kw in VARIANTS.items():
     R = backtest(df, **kw)
     if len(R): R["variant"], R["symbol"] = f"{TF}_{name}", SYM; out.append(R)
     print(f"  {name}: {len(R)} trades, win {R.win.mean() if len(R) else 0:.2%}, net {R.R_net.mean() if len(R) else 0:+.3f}R", flush=True)
-    if name in ("SB_B", "SW_C_none_2R", "SW_C_c4h_3R_S3"):
+    if name in ("SB_B", "SW_C_none_2R", "SW_C_c4h_3R_S3", "SW_C_cp4h_3R_S5"):
         b = random_baseline(df, R)
         os.makedirs("out", exist_ok=True)
         pd.DataFrame({"R_net": b, "variant": "RANDOM", "symbol": SYM}).to_csv(f"out/rand_{TF}_{SYM}.csv", index=False)

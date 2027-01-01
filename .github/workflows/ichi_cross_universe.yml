@@ -1,0 +1,68 @@
+name: ichi_cross_universe
+on:
+  workflow_dispatch: {}
+  push:
+    paths: [".github/workflows/ichi_cross_universe.yml"]
+permissions:
+  contents: write
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy requests
+      - run: cd scalp && python test_ichi_cross.py
+      - run: |
+          cd smc && python universe.py
+          python -c "import json; s=[x for x in json.load(open('symbols.json')) if x not in ('BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT')]; json.dump(s, open('symbols.json','w')); print(len(s), 'symbols (5 design coins excluded)')"
+      - uses: actions/upload-artifact@v4
+        with: { name: universe, path: smc/symbols.json }
+  shard:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: { shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy requests
+      - uses: actions/download-artifact@v4
+        with: { name: universe, path: scalp }
+      - run: |
+          cd scalp
+          for s in $(python -c "import json; print(' '.join(json.load(open('symbols.json'))[${{ matrix.shard }}::20]))"); do
+            TF=5m MODE=oou N_MONTHS=24 timeout 900 python run_ichi_cross.py $s || echo "failed $s"
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: "icu-${{ matrix.shard }}", path: scalp/out/, if-no-files-found: ignore }
+  aggregate:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy
+      - uses: actions/download-artifact@v4
+        with: { pattern: "icu-*", path: scalp/all }
+      - run: |
+          cd scalp && python ichi_cross_aggregate.py
+          python - <<'PY'
+          import glob, json, pandas as pd
+          R = pd.concat([pd.read_csv(f) for f in glob.glob("all/**/ichicross_*.csv", recursive=True)])
+          g = R.groupby("symbol").R_net.agg(["count", "mean", "sum"])
+          out = dict(symbols_with_trades=int(len(g)), share_positive=round(float((g["sum"] > 0).mean()), 3),
+                     median_symbol_avgR=round(float(g["mean"].median()), 3), trades=int(len(R)),
+                     avgR_net=round(float(R.R_net.mean()), 3), avgR_gross=round(float(R.R_gross.mean()), 3), win=round(float(R.win.mean()), 3))
+          json.dump(out, open("results_ichicross/universe_overview.json", "w"), indent=1); print(out)
+          PY
+      - run: |
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          rm -rf ichicross_universe_5m && cp -r scalp/results_ichicross ichicross_universe_5m
+          git add ichicross_universe_5m && git commit -m "Ichimoku cross final 5m version: out-of-universe test" && git pull --rebase && git push
