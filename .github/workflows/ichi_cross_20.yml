@@ -1,0 +1,38 @@
+name: ichi_cross_20
+on:
+  workflow_dispatch: {}
+  push:
+    paths: [".github/workflows/ichi_cross_20.yml"]
+permissions:
+  contents: write
+jobs:
+  coin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { sym: [DOGEUSDT, ADAUSDT, AVAXUSDT, LINKUSDT, DOTUSDT, LTCUSDT, TRXUSDT, BCHUSDT, NEARUSDT, APTUSDT, ARBUSDT, OPUSDT, SUIUSDT, ATOMUSDT, FILUSDT, ETCUSDT, INJUSDT, UNIUSDT, AAVEUSDT, TONUSDT] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy requests
+      - run: cd scalp && TF=5m MODE=oou N_MONTHS=24 python run_ichi_cross.py ${{ matrix.sym }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "ic20-${{ matrix.sym }}", path: scalp/out/, if-no-files-found: ignore }
+  aggregate:
+    needs: coin
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy
+      - uses: actions/download-artifact@v4
+        with: { pattern: "ic20-*", path: scalp/all }
+      - run: cd scalp && python ichi_cross_aggregate.py
+      - run: |
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          rm -rf ichicross_20coins_5m && cp -r scalp/results_ichicross ichicross_20coins_5m
+          git add ichicross_20coins_5m && git commit -m "Ichimoku cross final 5m version: 20 unseen coins" && git pull --rebase && git push
