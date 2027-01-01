@@ -20,13 +20,13 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix: { sym: [BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT], tf: ["15m", "1h"] }
+      matrix: { sym: [BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT], tf: ["5m"] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pandas numpy requests
-      - run: cd scalp && TF=${{ matrix.tf }} python run_ichi_cross.py ${{ matrix.sym }}
+      - run: cd scalp && TF=${{ matrix.tf }} MODE=improve python run_ichi_cross.py ${{ matrix.sym }}
       - uses: actions/upload-artifact@v4
         with: { name: "ic-${{ matrix.tf }}-${{ matrix.sym }}", path: scalp/out/ }
   aggregate:
@@ -42,5 +42,5 @@ jobs:
       - run: cd scalp && python ichi_cross_aggregate.py
       - run: |
           git config user.name "github-actions"; git config user.email "actions@github.com"
-          rm -rf ichicross_results_15m_1h && cp -r scalp/results_ichicross ichicross_results_15m_1h
-          git add ichicross_results_15m_1h && git commit -m "Ichimoku return-to-cross results" && git pull --rebase && git push
+          rm -rf ichicross_improve_5m && cp -r scalp/results_ichicross ichicross_improve_5m
+          git add ichicross_improve_5m && git commit -m "Ichimoku return-to-cross results" && git pull --rebase && git push

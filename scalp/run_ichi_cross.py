@@ -25,8 +25,19 @@ df = df.drop_duplicates("t").sort_values("t").reset_index(drop=True)
 print(SYM, TF, len(df), "candles")
 # نسخه‌ها (از قبل تعیین‌شده، بهینه نشده):
 VARIANTS = {}
-# دور ۴: قانون جدید کراس (سطح کراس باید بالای بدنه/کل کندل باشه برای سل، زیرش برای بای) × نوع استاپ × ریسک‌فری × روند ۳ تایم
-for sm in ("KJ", "SB", "FAR", "PA", "SW"):
+MODE = os.environ.get("MODE", "grid")
+if MODE == "improve":
+    # دور بهبود ۵ دقیقه: پایه = استاپ پشت آخرین سقف/کف + کراس بالای/زیر کل کندل.
+    # فرضیه‌ها از قبل تعیین شدن (از تست‌های قبلی): فیلتر روند تایم بالا، خروج بزرگ‌تر/متحرک، حذف استاپ‌های خیلی کوچیک.
+    # انتخاب فقط روی ۶۰٪ اول داده (dev)؛ val و test بعداً فقط برای تأیید نگاه می‌شن.
+    HTF = {"none": None, "c4h": ("cloud", 240), "c1h": ("cloud", 60), "p4h": ("pa", 240)}
+    EXIT = {"2R": dict(rr=2.0), "3R": dict(rr=3.0), "TR": dict(rr=2.0, exit_mode="trail")}
+    for hn, hv in HTF.items():
+        for en, ev in EXIT.items():
+            for ms in (0.0, 0.003):
+                VARIANTS[f"SW_C_{hn}_{en}" + ("_S3" if ms else "")] = dict(stop_mode="SW", pos="candle", htf=hv, min_stop=ms, base=BASE, **ev)
+else:
+  for sm in ("KJ", "SB", "FAR", "PA", "SW"):
     for ps, pn in (("body", "B"), ("candle", "C")):
         for be in (False, True):
             for t3 in (False, True):
@@ -36,7 +47,7 @@ for name, kw in VARIANTS.items():
     R = backtest(df, **kw)
     if len(R): R["variant"], R["symbol"] = f"{TF}_{name}", SYM; out.append(R)
     print(f"  {name}: {len(R)} trades, win {R.win.mean() if len(R) else 0:.2%}, net {R.R_net.mean() if len(R) else 0:+.3f}R", flush=True)
-    if name == "SB_B":
+    if name in ("SB_B", "SW_C_none_2R"):
         b = random_baseline(df, R)
         os.makedirs("out", exist_ok=True)
         pd.DataFrame({"R_net": b, "variant": "RANDOM", "symbol": SYM}).to_csv(f"out/rand_{TF}_{SYM}.csv", index=False)

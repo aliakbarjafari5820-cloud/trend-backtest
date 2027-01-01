@@ -118,6 +118,27 @@ def sr_level(h, l, SH, SL, i, entry, d, A, lookback=FLAT_LOOKBACK, touches=2, to
     return best
 
 
+def htf_pa(df5, minutes, base=5):
+    d, ms = resample(df5, minutes); tr = pa_trend(d)
+    close_t = d.t.values // ms * ms + ms
+    idx = np.searchsorted(close_t, df5.t.values + base * 60_000, side="right") - 1
+    return np.where(idx >= 0, tr[np.clip(idx, 0, None)], 0)
+
+
+def cloud_trend(df5, minutes, base=5):
+    """روند ابر ایچیموکو روی تایم بالا: +1 کلوز بالای ابر، -1 زیر ابر، 0 داخل ابر. فقط کندل‌های بسته‌شده."""
+    d, ms = resample(df5, minutes)
+    h, l, c = d.h.values, d.l.values, d.c.values
+    T, K = mid(h, l, 9), mid(h, l, 26)
+    SA = np.r_[np.full(26, np.nan), ((T + K) / 2)[:-26]]        # ابر جاری = مقدار ۲۶ کندل قبل
+    SB = np.r_[np.full(26, np.nan), mid(h, l, 52)[:-26]]
+    top, bot = np.fmax(SA, SB), np.fmin(SA, SB)
+    tr = np.where(c > top, 1, np.where(c < bot, -1, 0)); tr[np.isnan(top)] = 0
+    close_t = d.t.values // ms * ms + ms
+    idx = np.searchsorted(close_t, df5.t.values + base * 60_000, side="right") - 1
+    return np.where(idx >= 0, tr[np.clip(idx, 0, None)], 0)
+
+
 def signals(df):
     """کراس‌ها روی کندل بسته‌شده: لیست (کندل کراس i، جهت d، سطح ورود)."""
     T, K, SB, A = indicators(df)
@@ -144,7 +165,7 @@ def signals(df):
     return out, (T, K, SB, A)
 
 
-def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, pos="close", be=False, base=5, _cache={}):
+def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, pos="close", be=False, base=5, htf=None, exit_mode="tp", _cache={}):
     """pos: موقعیت سطح کراس نسبت به کندل کراس — close: فقط کلوز اون‌طرف، body: کل بدنه، candle: کل کندل با سایه.
     be: وقتی قیمت به ۵۰٪ تارگت رسید، حد ضرر میاد روی نقطهٔ ورود (ریسک‌فری)."""
     """max_dist_atr: اگه داده بشه، فقط کراس‌هایی که لحظهٔ کراس، قیمت (کلوز) حداکثر این‌قدر ATR از سطح کراس فاصله داره."""
@@ -155,6 +176,10 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
     key = (len(df), float(t[0]), float(t[-1]), float(c.sum()))
     if key not in _cache: _cache.clear(); _cache[key] = (mtf_trend(df, base), swings(h, l))
     TR3, (SH, SLw) = _cache[key]
+    if htf is not None:
+        hk = ("htf", htf) + key
+        if hk not in _cache: _cache[hk] = cloud_trend(df, htf[1], base) if htf[0] == "cloud" else htf_pa(df, htf[1], base)
+        HT = _cache[hk]
     for si, (i, d, lvl, kind, ok) in enumerate(sig):
         if not ok or i <= pos_until or np.isnan(A[i]): continue
         if pos == "body" and not (max(o[i], c[i]) < lvl if d == -1 else min(o[i], c[i]) > lvl): continue
@@ -164,6 +189,7 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
         # حد ضرر با اطلاعات تا کندل کراس
         kj, sb = find_stop(K, i, lvl, d), find_stop(SB, i, lvl, d)
         if trend3 and not (TR3[:, i] == d).all(): continue
+        if htf is not None and HT[i] != d: continue
         cand = {"KJ": kj, "SB": sb}
         if stop_mode == "PA": cand["PA"] = sr_level(h, l, SH, SLw, i, lvl, d, A[i])
         if stop_mode == "SW":   # آخرین سقف (برای سل) یا کف (برای بای) تأییدشده که اون‌طرف ورود باشه
@@ -191,7 +217,9 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
         for j in range(k, n):
             if j > k and ((d == 1 and o[j] <= csl) or (d == -1 and o[j] >= csl)): xi, xp = j, o[j]; break
             if (d == 1 and l[j] <= csl) or (d == -1 and h[j] >= csl): xi, xp = j, csl; break
-            if j > k and ((d == 1 and h[j] >= tp) or (d == -1 and l[j] <= tp)): xi, xp, win = j, tp, 1; break
+            if exit_mode == "tp" and j > k and ((d == 1 and h[j] >= tp) or (d == -1 and l[j] <= tp)): xi, xp, win = j, tp, 1; break
+            if exit_mode == "trail" and j + 1 < n and ((d == 1 and c[j] < K[j]) or (d == -1 and c[j] > K[j])):
+                xi, xp = j + 1, o[j + 1]; win = int((xp - e) * d > 0); break      # خروج با بسته شدن کندل اون‌طرف کیجون
             if be and j > k and ((d == 1 and h[j] >= half) or (d == -1 and l[j] <= half)): csl = e   # از کندل بعد ریسک‌فری
         if xi < 0: break
         rows.append((t[i], t[k], t[xi], d, kind, e, sl, tp, xp, win))
@@ -200,7 +228,7 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
     if not len(R): return R
     R["risk"] = (R.entry - R.sl).abs(); R["stop_pct"] = R.risk / R.entry   # sl = حد ضرر اولیه
     hours = (R.exit_t - R.entry_t) / 3.6e6
-    exit_cost = np.where(R.win == 1, MAKER, TAKER + SLIP)
+    exit_cost = np.where((R.win == 1) & ((R.exit - R.tp).abs() < 1e-12), MAKER, TAKER + SLIP)
     R["R_gross"] = (R.exit - R.entry) * R.side / R.risk
     R["cost_R"] = (MAKER + exit_cost + FUND8H * hours / 8) / R.stop_pct
     R["R_net"] = R.R_gross - R.cost_R

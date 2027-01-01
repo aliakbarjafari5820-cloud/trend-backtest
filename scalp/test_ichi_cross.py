@@ -25,3 +25,12 @@ A = mtf_trend(df15, 15); B = mtf_trend(df15.iloc[:4000], 15)
 assert (A[:, :4000] == B).all(), "15m mtf lookahead"
 F = backtest(df15, "SW", trend3=True, base=15, pos="body"); print("15m ok", len(F))
 print("ALL OK 15m")
+
+for hv in (("cloud", 240), ("pa", 240), ("cloud", 60)):
+    for em in ("tp", "trail"):
+        F = backtest(df, "SW", pos="candle", htf=hv, exit_mode=em); P = backtest(df.iloc[:4000].reset_index(drop=True).copy(), "SW", pos="candle", htf=hv, exit_mode=em)
+        cut = 3999 * 300_000.0
+        a = F[F.exit_t < cut].reset_index(drop=True) if len(F) else F; b = P[P.exit_t < cut].reset_index(drop=True) if len(P) else P
+        assert len(a) == len(b) and (len(a) == 0 or np.allclose(a.R_net, b.R_net)), (hv, em)
+        print(hv, em, "ok", len(F))
+print("ALL OK improve")
