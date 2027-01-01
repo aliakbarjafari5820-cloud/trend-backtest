@@ -18,3 +18,10 @@ for sm in ("KJ", "SB", "NEAR", "FAR", "PA", "SW"):
     assert len(a) == len(b) and np.allclose(a.R_net, b.R_net), sm
     print(sm, "ok", len(F), "trades, random-walk net", round(F.R_net.mean(), 3) if len(F) else None)
 print("ALL OK")
+
+# تست تایم ۱۵ دقیقه (سری با فاصلهٔ ۱۵ دقیقه)
+df15 = df.copy(); df15["t"] = np.arange(n) * 900_000.0
+A = mtf_trend(df15, 15); B = mtf_trend(df15.iloc[:4000], 15)
+assert (A[:, :4000] == B).all(), "15m mtf lookahead"
+F = backtest(df15, "SW", trend3=True, base=15, pos="body"); print("15m ok", len(F))
+print("ALL OK 15m")

@@ -87,11 +87,16 @@ def resample(df5, minutes):
     return pd.DataFrame(dict(t=g.t.first(), o=g.o.first(), h=g.h.max(), l=g.l.min(), c=g.c.last())).reset_index(drop=True), ms
 
 
-def mtf_trend(df5):
-    """روند پرایس‌اکشنی ۵م، ۱۵م و ۱ساعته روی هر کندل ۵ دقیقه (فقط کندل‌های بسته‌شدهٔ تایم بالا)."""
+HIGHER = {5: (15, 60), 15: (60, 240), 60: (240, 1440)}   # تایم اصلی → دو تایم بالاتر برای فیلتر روند
+
+
+def mtf_trend(df5, base=None):
+    """روند پرایس‌اکشنی تایم اصلی و دو تایم بالاتر روی هر کندل (فقط کندل‌های بسته‌شدهٔ تایم بالا)."""
+    if base is None: base = int(round((df5.t.values[1] - df5.t.values[0]) / 60_000)) if len(df5) > 1 else 5
+    base = min(HIGHER, key=lambda b: abs(b - base))
     out = [pa_trend(df5)]
-    t5_close = df5.t.values + 300_000
-    for m in (15, 60):
+    t5_close = df5.t.values + base * 60_000
+    for m in HIGHER[base]:
         d, ms = resample(df5, m); tr = pa_trend(d)
         close_t = d.t.values // ms * ms + ms
         idx = np.searchsorted(close_t, t5_close, side="right") - 1
@@ -139,7 +144,7 @@ def signals(df):
     return out, (T, K, SB, A)
 
 
-def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, pos="close", be=False, _cache={}):
+def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, trend3=False, pos="close", be=False, base=5, _cache={}):
     """pos: موقعیت سطح کراس نسبت به کندل کراس — close: فقط کلوز اون‌طرف، body: کل بدنه، candle: کل کندل با سایه.
     be: وقتی قیمت به ۵۰٪ تارگت رسید، حد ضرر میاد روی نقطهٔ ورود (ریسک‌فری)."""
     """max_dist_atr: اگه داده بشه، فقط کراس‌هایی که لحظهٔ کراس، قیمت (کلوز) حداکثر این‌قدر ATR از سطح کراس فاصله داره."""
@@ -148,7 +153,7 @@ def backtest(df, stop_mode="NEAR", rr=2.0, min_stop=0.0, max_dist_atr=None, tren
     n = len(c); rows = []
     pos_until = -1
     key = (len(df), float(t[0]), float(t[-1]), float(c.sum()))
-    if key not in _cache: _cache.clear(); _cache[key] = (mtf_trend(df), swings(h, l))
+    if key not in _cache: _cache.clear(); _cache[key] = (mtf_trend(df, base), swings(h, l))
     TR3, (SH, SLw) = _cache[key]
     for si, (i, d, lvl, kind, ok) in enumerate(sig):
         if not ok or i <= pos_until or np.isnan(A[i]): continue

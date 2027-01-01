@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from ichi_cross import backtest, random_baseline
 
 SYM = sys.argv[1]; N_MONTHS = 36
-URL = "https://data.binance.vision/data/futures/um/monthly/klines/{s}/5m/{s}-5m-{m}.zip"
+TF = os.environ.get("TF", "5m"); BASE = {"5m": 5, "15m": 15, "1h": 60}[TF]
+URL = "https://data.binance.vision/data/futures/um/monthly/klines/{s}/%s/{s}-%s-{m}.zip" % (TF, TF)
 d = datetime.date.today().replace(day=1); months = []
 for _ in range(N_MONTHS):
     d = (d - datetime.timedelta(days=1)).replace(day=1); months.append(d.strftime("%Y-%m"))
@@ -21,7 +22,7 @@ def get(m):
 with ThreadPoolExecutor(8) as ex: parts = [p for p in ex.map(get, sorted(months)) if p is not None]
 df = pd.concat(parts); df.columns = ["t", "o", "h", "l", "c", "v"]
 df = df.drop_duplicates("t").sort_values("t").reset_index(drop=True)
-print(SYM, len(df), "candles")
+print(SYM, TF, len(df), "candles")
 # نسخه‌ها (از قبل تعیین‌شده، بهینه نشده):
 VARIANTS = {}
 # دور ۴: قانون جدید کراس (سطح کراس باید بالای بدنه/کل کندل باشه برای سل، زیرش برای بای) × نوع استاپ × ریسک‌فری × روند ۳ تایم
@@ -29,15 +30,15 @@ for sm in ("KJ", "SB", "FAR", "PA", "SW"):
     for ps, pn in (("body", "B"), ("candle", "C")):
         for be in (False, True):
             for t3 in (False, True):
-                VARIANTS[f"{sm}_{pn}" + ("_BE" if be else "") + ("_T3" if t3 else "")] = dict(stop_mode=sm, pos=ps, be=be, trend3=t3)
+                VARIANTS[f"{sm}_{pn}" + ("_BE" if be else "") + ("_T3" if t3 else "")] = dict(stop_mode=sm, pos=ps, be=be, trend3=t3, base=BASE)
 out = []
 for name, kw in VARIANTS.items():
     R = backtest(df, **kw)
-    if len(R): R["variant"], R["symbol"] = name, SYM; out.append(R)
+    if len(R): R["variant"], R["symbol"] = f"{TF}_{name}", SYM; out.append(R)
     print(f"  {name}: {len(R)} trades, win {R.win.mean() if len(R) else 0:.2%}, net {R.R_net.mean() if len(R) else 0:+.3f}R", flush=True)
     if name == "SB_B":
         b = random_baseline(df, R)
         os.makedirs("out", exist_ok=True)
-        pd.DataFrame({"R_net": b, "variant": "RANDOM", "symbol": SYM}).to_csv(f"out/rand_{SYM}.csv", index=False)
+        pd.DataFrame({"R_net": b, "variant": "RANDOM", "symbol": SYM}).to_csv(f"out/rand_{TF}_{SYM}.csv", index=False)
 os.makedirs("out", exist_ok=True)
-pd.concat(out).to_csv(f"out/ichicross_{SYM}.csv", index=False)
+pd.concat(out).to_csv(f"out/ichicross_{TF}_{SYM}.csv", index=False)
